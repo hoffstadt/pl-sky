@@ -1,0 +1,709 @@
+/*
+   pl_shader_interop_renderer.h
+*/
+
+/*
+Index of this file:
+// [SECTION] header mess
+// [SECTION] includes
+// [SECTION] defines
+// [SECTION] enums
+// [SECTION] common
+// [SECTION] scene
+// [SECTION] view
+// [SECTION] grid
+// [SECTION] post processing
+// [SECTION] environment filtering
+// [SECTION] shadows
+// [SECTION] skinning
+// [SECTION] skybox
+// [SECTION] outlines
+// [SECTION] picking
+// [SECTION] lights
+// [SECTION] materials
+*/
+
+//-----------------------------------------------------------------------------
+// [SECTION] header mess
+//-----------------------------------------------------------------------------
+
+#ifndef PL_SHADER_INTEROP_RENDERER_H
+#define PL_SHADER_INTEROP_RENDERER_H
+
+//-----------------------------------------------------------------------------
+// [SECTION] includes
+//-----------------------------------------------------------------------------
+
+#include "pl_shader_interop.h"
+
+//-----------------------------------------------------------------------------
+// [SECTION] defines
+//-----------------------------------------------------------------------------
+
+#define PL_MAX_BINDLESS_TEXTURES 4096
+#define PL_MAX_BINDLESS_TEXTURE_SLOT 8
+#define PL_MAX_BINDLESS_CUBE_TEXTURE_SLOT PL_MAX_BINDLESS_TEXTURES + PL_MAX_BINDLESS_TEXTURE_SLOT
+
+//-----------------------------------------------------------------------------
+// [SECTION] enums
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_ENUM(plShaderAlphaMode)
+    PL_ENUM_ITEM(PL_SHADER_ALPHA_MODE_OPAQUE, 0)
+    PL_ENUM_ITEM(PL_SHADER_ALPHA_MODE_MASK, 1)
+    PL_ENUM_ITEM(PL_SHADER_ALPHA_MODE_BLEND, 2)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plMaterialShaderFlags)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_METALLIC_ROUGHNESS,   1 << 0)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_CLEARCOAT,            1 << 1)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_SHEEN,                1 << 2)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_IRIDESCENCE,          1 << 3)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_ANISOTROPY,           1 << 4)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_TRANSMISSION,         1 << 5)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_VOLUME,               1 << 6)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_DISPERSION,           1 << 7)
+    PL_ENUM_ITEM(PL_MATERIAL_SHADER_FLAG_DIFFUSE_TRANSMISSION, 1 << 8)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plSceneFlags)
+    PL_ENUM_ITEM(PL_SCENE_FLAG_HEIGHT_FOG, 1 << 0)
+    PL_ENUM_ITEM(PL_SCENE_FLAG_LINEAR_FOG, 1 << 1)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plRenderingFlags)
+    PL_ENUM_ITEM(PL_RENDERING_FLAG_USE_IBL,         1 << 1)
+    PL_ENUM_ITEM(PL_RENDERING_FLAG_SHADOWS,         1 << 2)
+    PL_ENUM_ITEM(PL_RENDERING_FLAG_USE_NORMAL_MAPS, 1 << 3)
+    PL_ENUM_ITEM(PL_RENDERING_FLAG_PCF_SHADOWS,     1 << 4)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plMeshFormatFlags)
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_NONE,                 0)
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_POSITION,   1 <<  0) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_NORMAL,     1 <<  1) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_TANGENT,    1 <<  2) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_TEXCOORD_0, 1 <<  3) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_COLOR_0,    1 <<  4) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_COLOR_1,    1 <<  5) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_JOINTS_0,   1 <<  6) 
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_JOINTS_1,   1 <<  7)
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_WEIGHTS_0,  1 <<  8)
+    PL_ENUM_ITEM(PL_MESH_FORMAT_FLAG_HAS_WEIGHTS_1,  1 <<  9)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plTonemapMode)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_NONE,                     0)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_SIMPLE,                   1)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_ACES_NARKOWICZ,           2)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_ACES_HILL,                3)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_ACES_HILL_EXPOSURE_BOOST, 4)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_REINHARD,                 5)
+    PL_ENUM_ITEM(PL_TONEMAP_MODE_KHRONOS_PBR_NEUTRAL,      6)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plLightType)
+    PL_ENUM_ITEM(PL_LIGHT_TYPE_DIRECTIONAL, 0)
+    PL_ENUM_ITEM(PL_LIGHT_TYPE_POINT,       1)
+    PL_ENUM_ITEM(PL_LIGHT_TYPE_SPOT,        2)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plShaderDebugMode)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_MODE_NONE, 0)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_BASE_COLOR, 1)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_METALLIC, 2)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_ROUGHNESS, 3)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_ALPHA, 4)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_EMMISSIVE, 5)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_OCCLUSION, 6)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_SHADING_NORMAL, 7)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_TEXTURE_NORMAL, 8)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_GEOMETRY_NORMAL, 9)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_GEOMETRY_TANGENT, 10)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_GEOMETRY_BITANGENT, 11)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_UV0, 12)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_CLEARCOAT, 13)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_CLEARCOAT_ROUGHNESS, 14)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_CLEARCOAT_NORMAL, 15)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_SHEEN_COLOR, 16)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_SHEEN_ROUGHNESS, 17)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_IRIDESCENCE_FACTOR, 18)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_IRIDESCENCE_THICKNESS, 19)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_ANISOTROPY_STRENGTH, 20)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_ANISOTROPY_DIRECTION, 21)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_TRANSMISSION_STRENGTH, 22)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_VOLUME_THICKNESS, 23)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_DIFFUSE_TRANSMISSION_STRENGTH, 24)
+    PL_ENUM_ITEM(PL_SHADER_DEBUG_DIFFUSE_TRANSMISSION_COLOR, 25)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plShaderTextureSlot)
+    PL_ENUM_ITEM(PL_TEXTURE_BASE_COLOR,             0)
+    PL_ENUM_ITEM(PL_TEXTURE_NORMAL,                 1)
+    PL_ENUM_ITEM(PL_TEXTURE_EMISSIVE,               2)
+    PL_ENUM_ITEM(PL_TEXTURE_OCCLUSION,              3)
+
+    PL_ENUM_ITEM(PL_TEXTURE_METAL_ROUGHNESS,        4)
+    PL_ENUM_ITEM(PL_TEXTURE_CLEARCOAT,              5)
+    PL_ENUM_ITEM(PL_TEXTURE_CLEARCOAT_ROUGHNESS,    6)
+    PL_ENUM_ITEM(PL_TEXTURE_CLEARCOAT_NORMAL,       7)
+
+    PL_ENUM_ITEM(PL_TEXTURE_SHEEN_COLOR,            8)
+    PL_ENUM_ITEM(PL_TEXTURE_SHEEN_ROUGHNESS,        9)
+    PL_ENUM_ITEM(PL_TEXTURE_IRIDESCENCE,           10)
+    PL_ENUM_ITEM(PL_TEXTURE_IRIDESCENCE_THICKNESS, 11)
+
+    PL_ENUM_ITEM(PL_TEXTURE_ANISOTROPY,            12)
+    PL_ENUM_ITEM(PL_TEXTURE_TRANSMISSION,          13)
+    PL_ENUM_ITEM(PL_TEXTURE_THICKNESS,             14)
+    PL_ENUM_ITEM(PL_TEXTURE_DIFFUSE_TRANSMISSION,  15)
+
+    PL_ENUM_ITEM(PL_TEXTURE_DIFFUSE_TRANSMISSION_COLOR, 16)
+
+    PL_ENUM_ITEM(PL_TEXTURE_COUNT, 20)
+PL_END_ENUM
+
+PL_BEGIN_ENUM(plTextureMappingFlags)
+    PL_ENUM_ITEM(PL_HAS_BASE_COLOR_MAP,                 1 <<  0)
+    PL_ENUM_ITEM(PL_HAS_NORMAL_MAP,                     1 <<  1)
+    PL_ENUM_ITEM(PL_HAS_EMISSIVE_MAP,                   1 <<  2)
+    PL_ENUM_ITEM(PL_HAS_OCCLUSION_MAP,                  1 <<  3)
+    PL_ENUM_ITEM(PL_HAS_METALLIC_ROUGHNESS_MAP,         1 <<  4)
+    PL_ENUM_ITEM(PL_HAS_CLEARCOAT_MAP,                  1 <<  5)
+    PL_ENUM_ITEM(PL_HAS_CLEARCOAT_ROUGHNESS_MAP,        1 <<  6)
+    PL_ENUM_ITEM(PL_HAS_CLEARCOAT_NORMAL_MAP,           1 <<  7)
+    PL_ENUM_ITEM(PL_HAS_SHEEN_COLOR_MAP,                1 <<  8)
+    PL_ENUM_ITEM(PL_HAS_SHEEN_ROUGHNESS_MAP,            1 <<  9)
+    PL_ENUM_ITEM(PL_HAS_IRIDESCENCE_MAP,                1 << 10)
+    PL_ENUM_ITEM(PL_HAS_IRIDESCENCE_THICKNESS_MAP,      1 << 11)
+    PL_ENUM_ITEM(PL_HAS_ANISOTROPY_MAP,                 1 << 12)
+    PL_ENUM_ITEM(PL_HAS_TRANSMISSION_MAP,               1 << 13)
+    PL_ENUM_ITEM(PL_HAS_THICKNESS_MAP,                  1 << 14)
+    PL_ENUM_ITEM(PL_HAS_DIFFUSE_TRANSMISSION_MAP,       1 << 15)
+    PL_ENUM_ITEM(PL_HAS_DIFFUSE_TRANSMISSION_COLOR_MAP, 1 << 16)
+PL_END_ENUM
+
+//-----------------------------------------------------------------------------
+// [SECTION] common
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynData)
+    int  iDataOffset;
+    int  iVertexOffset;
+    int  iMaterialIndex;
+    uint uGlobalIndex;
+PL_END_STRUCT(plGpuDynData)
+
+PL_BEGIN_STRUCT(plGpuDynForwardData)
+    int  iDataOffset;
+    int  iVertexOffset;
+    int  iMaterialIndex;
+    uint uGlobalIndex;
+
+    int  iProbeCount;
+    int  iPointLightCount;
+    int  iSpotLightCount;
+    int  iDirectionLightCount;
+
+    int _iUnused0;
+    int _iUnused1;
+    int _iUnused2;
+    int iProbe;
+PL_END_STRUCT(plGpuDynForwardData)
+
+//-----------------------------------------------------------------------------
+// [SECTION] scene
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuSceneData)
+
+    vec3 tDirection;
+    int iCascadeCount;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tColor;
+    int iCastShadow;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    int iShadowMapTexIdx;
+    float fFactor;
+    float fXOffset;
+    float fYOffset;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fIntensity;
+    int _unused0;
+    int _unused1;
+    int _unused2;
+
+    int iBrdfLutIndex;
+    int iSceneFlags;
+    float fFogHeight;
+    float fFogDensity;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fFogStart;
+    float fFogCutOffDistance;
+    float fFogMaxOpacity;
+    float fFogHeightFalloff;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tFogDensity;
+    float fFogLinearParam0;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tFogColor;
+    float fFogLinearParam1;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuSceneData)
+
+//-----------------------------------------------------------------------------
+// [SECTION] view
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuViewData)
+
+    // int _unused0;
+    // int iCascadeCount;
+    // int iCastShadow;
+    // float fIntensity;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 afCascadeSplits;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    mat4 viewProjMat[4];
+    // ~~~~~~~~~~~~~~~~384 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    float fAspectRatio;
+    float _fUnused0;
+    float _fUnused1;
+    int   iCameraProjectType;
+
+    int iTransmissionFrameBufferIndex;
+    float fCameraRange;
+    float fCameraNearZ;
+    float _fUnused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tViewportSize;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tCameraPos;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tCameraView[6];
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tCameraViewInv[6];
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tCameraProjection[6];
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tCameraProjectionInv[6];
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tCameraViewProjection[6];
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tInvViewMatNoTranslation[6];
+
+    // ~~~~~~~~~~~~~~~~xxx bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuViewData)
+
+//-----------------------------------------------------------------------------
+// [SECTION] grid
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynGrid)
+
+    float fCameraXPos;
+    float fCameraZPos;
+    float fGridSize;
+    float fGridCellSize;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fGridMinPixelsBetweenCells;
+    int   _iUnused0;
+    int   _iUnused1;
+    int   _iUnused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tViewDirection;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tGridColorThin;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tGridColorThick;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tCameraViewProjection;
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~128 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynGrid)
+
+//-----------------------------------------------------------------------------
+// [SECTION] post processing
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynBloomData)
+    float blurRadius;
+    float bloomStrength;
+    int isLowestMip;
+    int iMipLevel;
+PL_END_STRUCT(plGpuDynBloomData)
+
+PL_BEGIN_STRUCT(plGpuDynTonemap)
+
+    int   iMode;
+    float fExposure;
+    float fBrightness;
+    float fContrast;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fSaturation;
+    uint _auUnused0;
+    uint _auUnused1;
+    uint _auUnused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~32 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynTonemap)
+
+//-----------------------------------------------------------------------------
+// [SECTION] environment filtering
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynFilterSpec)
+
+    int   iResolution;
+    float fRoughness;
+    int   iSampleCount;
+    int   iWidth;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fLodBias;
+    int   iCurrentMipLevel;
+    int   iUnused0;
+    int   iUnused1;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~32 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynFilterSpec)
+
+//-----------------------------------------------------------------------------
+// [SECTION] shadows
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynShadow)
+
+    int iIndex;
+    int iDataOffset;
+    int iVertexOffset;
+    int iMaterialIndex;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynShadow)
+
+//-----------------------------------------------------------------------------
+// [SECTION] skinning
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynSkinData)
+
+    int  iSourceDataOffset;
+    int  iDestDataOffset;
+    int  iDestVertexOffset;
+    uint uMaxSize;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tInverseWorld;
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    uint uMatrixOffset;
+    int  _iUnused0;
+    int  _iUnused1;
+    int  _iUnused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~96 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynSkinData)
+
+//-----------------------------------------------------------------------------
+// [SECTION] skybox
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynSkybox)
+
+    uint uGlobalIndex;
+    uint _auUnused0;
+    uint _auUnused1;
+    uint _auUnused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    mat4 tModel;
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~80 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynSkybox)
+
+//-----------------------------------------------------------------------------
+// [SECTION] outlines
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynPost)
+
+    float fTargetWidth;
+    float fXScale;
+    float fYScale;
+    uint  _unused0;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tOutlineColor;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~32 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynPost)
+
+//-----------------------------------------------------------------------------
+// [SECTION] picking
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuDynPick)
+
+    uint uID;
+    uint _unused0;
+    uint _unused1;
+    uint _unused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tMousePos;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+    
+    mat4 tModel;
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+    
+    // ~~~~~~~~~~~~~~~~96 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynPick)
+
+//-----------------------------------------------------------------------------
+// [SECTION] lights
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuPointLight)
+
+    vec3  tPosition;
+    float fIntensity;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3  tColor;
+    float fRange;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    int iShadowIndex;
+    int _unused0;
+    int _unused1;
+    int iCastShadow;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~48 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuPointLight)
+
+PL_BEGIN_STRUCT(plGpuSpotLight)
+
+    vec3  tPosition;
+    float fIntensity;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3  tDirection;
+    float fInnerConeCos;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3  tColor;
+    float fRange;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    int iShadowIndex;
+    int iCastShadow;
+    float fOuterConeCos;
+    int _unused0;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~64 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuSpotLight)
+
+PL_BEGIN_STRUCT(plGpuDirectionLight)
+
+    int iShadowIndex;
+    int _unused0;
+    int iCastShadow;
+    float fIntensity;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tDirection;
+    int _unused1;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tColor;
+    int _unused2;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~48 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDirectionLight)
+
+PL_BEGIN_STRUCT(plGpuProbe)
+
+    vec3  tPosition;
+    float fRangeSqr;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    uint uLambertianEnvSampler;
+    uint uGGXEnvSampler;
+    int  uCharlieEnvSampler;
+    int  iParallaxCorrection;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tMin;
+    vec4 tMax;
+    // ~~~~~~~~~~~~~~~~32 bytes~~~~~~~~~~~~~~~~
+
+    int iMips;
+    int _unused1;
+    int _unused2;
+    int _unused3;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~80 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuProbe)
+
+PL_BEGIN_STRUCT(plGpuPointLightShadow)
+    
+    mat4 viewProjMat[6];
+    // ~~~~~~~~~~~~~~~~384 bytes~~~~~~~~~~~~~~~~
+
+    int iShadowMapTexIdx;
+    float fFactor;
+    float fXOffset;
+    float fYOffset;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+    
+    // ~~~~~~~~~~~~~~~~400 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuPointLightShadow)
+
+PL_BEGIN_STRUCT(plGpuSpotLightShadow)
+    
+    mat4 viewProjMat;
+    // ~~~~~~~~~~~~~~~~384 bytes~~~~~~~~~~~~~~~~
+
+    int iShadowMapTexIdx;
+    float fFactor;
+    float fXOffset;
+    float fYOffset;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+    
+    // ~~~~~~~~~~~~~~~~400 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuSpotLightShadow)
+
+PL_BEGIN_STRUCT(plGpuDirectionLightShadow)
+    
+    mat4 viewProjMat;
+    // ~~~~~~~~~~~~~~~~384 bytes~~~~~~~~~~~~~~~~
+
+    int iShadowMapTexIdx;
+    float fFactor;
+    float fXOffset;
+    float fYOffset;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+    
+    // ~~~~~~~~~~~~~~~~400 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDirectionLightShadow)
+
+PL_BEGIN_STRUCT(plGpuDynDeferredLighting)
+    
+    uint uGlobalIndex;
+    int  iLightIndex;
+    int iProbeCount;
+    int iProbe; // cascade help
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuDynDeferredLighting)
+
+PL_BEGIN_STRUCT(plShadowInstanceBufferData)
+
+    uint uTransformIndex;
+    int iViewportIndex;
+    uint _uUnused0;
+    uint _uUnused1;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plShadowInstanceBufferData)
+
+//-----------------------------------------------------------------------------
+// [SECTION] materials
+//-----------------------------------------------------------------------------
+
+PL_BEGIN_STRUCT(plGpuMaterial)
+
+    float fMetallicFactor;
+    float fRoughnessFactor;
+    float fClearcoatFactor;
+    float fClearcoatRoughnessFactor;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec4 tBaseColorFactor;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tEmissiveFactor;
+    float fEmissiveStrength;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tSheenColorFactor;
+    float fSheenRoughnessFactor;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+    
+    float fAlphaCutoff;
+    float fOcclusionStrength;
+    float fNormalMapStrength;
+    float fThickness;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3  tAttenuationColor;
+    float fAttenuationDistance;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fIridescenceFactor;
+    float fIridescenceIor;
+    float fIridescenceThicknessMax;
+    float fIridescenceThicknessMin;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    vec3 tAnisotropy;
+    float fTransmissionFactor;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    float fDispersion;
+    float fIor;
+    int   tAlphaMode;
+    uint _uUnused0;
+
+    vec3 tDiffuseTransmissionColor;
+    float fDiffuseTransmission;
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    int aiTextureUVSet[PL_TEXTURE_COUNT];
+    int aiTextureIndices[PL_TEXTURE_COUNT];
+    // ~~~~~~~~~~~~~~~~96 bytes~~~~~~~~~~~~~~~~
+
+    mat4 atTextureTransforms[PL_TEXTURE_COUNT];
+    // ~~~~~~~~~~~~~~~~16 bytes~~~~~~~~~~~~~~~~
+
+    // ~~~~~~~~~~~~~~~~144 bytes~~~~~~~~~~~~~~~~
+PL_END_STRUCT(plGpuMaterial)
+
+#endif // PL_SHADER_INTEROP_RENDERER_H
