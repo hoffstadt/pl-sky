@@ -43,11 +43,11 @@ This repository is intended to serve as:
 ## Gallery
 
 <p align="center">
-  <a href="https://github.com/hoffstadt/plSky"><img src="https://github.com/hoffstadt/plSky/blob/master/images/sky0.png" alt="Sky Image 0"></a>
+  <a href="https://github.com/hoffstadt/pl-sky"><img src="https://github.com/hoffstadt/pl-sky/blob/master/images/sky0.png" alt="Sky Image 0"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/hoffstadt/plSky"><img src="https://github.com/hoffstadt/plSky/blob/master/images/sky1.png" alt="Sky Image 1"></a>
+  <a href="https://github.com/hoffstadt/pl-sky"><img src="https://github.com/hoffstadt/pl-sky/blob/master/images/sky1.png" alt="Sky Image 1"></a>
 </p>
 
 Screenshots and video captures will be added as the prototype is prepared for
